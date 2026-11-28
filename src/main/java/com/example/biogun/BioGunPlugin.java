@@ -1,6 +1,7 @@
 package com.example.biogun;
 
 import org.bukkit.*;
+import org.bukkit.block.Block;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -77,7 +78,6 @@ public class BioGunPlugin extends JavaPlugin implements Listener, CommandExecuto
         return meta != null && meta.getPersistentDataContainer().has(bioGunKey, PersistentDataType.BYTE);
     }
 
-    // Помечаем выпущенную из Био-лука стрелу
     @EventHandler(ignoreCancelled = true)
     public void onBowShoot(EntityShootBowEvent event) {
         if (isBioGun(event.getBow()) && event.getProjectile() instanceof AbstractArrow arrow) {
@@ -86,7 +86,6 @@ public class BioGunPlugin extends JavaPlugin implements Listener, CommandExecuto
         }
     }
 
-    // Срабатывание при попадании в блок или сущность
     @EventHandler
     public void onProjectileHit(ProjectileHitEvent event) {
         if (!(event.getEntity() instanceof AbstractArrow arrow)) return;
@@ -96,21 +95,35 @@ public class BioGunPlugin extends JavaPlugin implements Listener, CommandExecuto
         World world = hitLoc.getWorld();
         if (world == null) return;
 
-        UUID shooterId = (arrow.getShooter() instanceof Entity shooter) ? shooter.getUniqueId() : null;
         arrow.remove();
 
-        spawnSlimePuddle(hitLoc, shooterId);
+        // Опускаем центр лужи на поверхность ближайшего твердого блока под точкой попадания
+        Location groundLoc = findGround(hitLoc);
+        spawnSlimePuddle(groundLoc);
     }
 
-    // Создаем область слизи 4x4 блока на 10 секунд
-    private void spawnSlimePuddle(Location center, UUID shooterId) {
+    private Location findGround(Location loc) {
+        World world = loc.getWorld();
+        if (world == null) return loc;
+        Location check = loc.clone();
+        for (int i = 0; i < 6; i++) {
+            Block blockBelow = check.clone().subtract(0, 0.2, 0).getBlock();
+            if (blockBelow.getType().isSolid()) {
+                check.setY(blockBelow.getY() + 1.0);
+                return check;
+            }
+            check.subtract(0, 1.0, 0);
+        }
+        return loc;
+    }
+
+    private void spawnSlimePuddle(Location center) {
         World world = center.getWorld();
         if (world == null) return;
 
         world.playSound(center, Sound.ENTITY_SLIME_SQUISH, 1.5f, 0.7f);
         world.playSound(center, Sound.BLOCK_SLIME_BLOCK_PLACE, 1.2f, 0.9f);
 
-        // Собираем координаты всех 16 точек сетки 4x4 вокруг центра попадания
         List<Location> puddlePoints = new ArrayList<>();
         double baseX = Math.floor(center.getX()) - 1.5;
         double baseZ = Math.floor(center.getZ()) - 1.5;
@@ -122,7 +135,6 @@ public class BioGunPlugin extends JavaPlugin implements Listener, CommandExecuto
             }
         }
 
-        // Запускаем задачу на 200 тиков (10 секунд), каждые 5 тиков обновляем частицы и проверяем касания
         new BukkitRunnable() {
             int ticks = 0;
             final int maxTicks = 200;
@@ -134,19 +146,13 @@ public class BioGunPlugin extends JavaPlugin implements Listener, CommandExecuto
                     return;
                 }
 
-                // Рисуем частицы слизи во всех точках 4x4
                 for (Location point : puddlePoints) {
                     world.spawnParticle(Particle.ITEM_SLIME, point, 2, 0.25, 0.05, 0.25, 0);
                 }
 
-                // Проверяем всех существ в зоне 4x4 (радиус 2.0 от центра по X/Z и 1.2 по высоте)
-                for (Entity entity : world.getNearbyEntities(center, 2.0, 1.2, 2.0)) {
+                // Проверяем всех живых существ в области 4x4 (радиус 2.0 от центра по X и Z)
+                for (Entity entity : world.getNearbyEntities(center, 2.0, 2.0, 2.0)) {
                     if (entity instanceof LivingEntity target) {
-                        // Не отравляем самого стрелка
-                        if (shooterId != null && target.getUniqueId().equals(shooterId)) {
-                            continue;
-                        }
-                        // Накладываем отравление на 3 секунды (60 тиков)
                         target.addPotionEffect(new PotionEffect(PotionEffectType.POISON, 60, 0, true, true, true));
                     }
                 }
@@ -156,4 +162,3 @@ public class BioGunPlugin extends JavaPlugin implements Listener, CommandExecuto
         }.runTaskTimer(this, 0L, 5L);
     }
 }
-
