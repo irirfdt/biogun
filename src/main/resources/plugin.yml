@@ -1,1 +1,10 @@
+name: BioGunPlugin
+version: 1.0
+main: com.example.biogun.BioGunPlugin
+api-version: '1.21'
+description: Био-лук, создающий лужу ядовитой слизи 4x4 при попадании
+commands:
+  biogun:
+    description: Получить Био-лук
+    usage: /biogun
 
